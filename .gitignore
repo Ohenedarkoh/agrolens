@@ -8,3 +8,6 @@ dbt/logs
 *.tfstate.*
 *.tfplan
 *.tfvars
+__pycache__/
+*.py[cod]
+data/weather_raw/
