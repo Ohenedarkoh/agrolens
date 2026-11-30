@@ -23,7 +23,7 @@ variable "subnet_ids" {
 variable "allowed_client_cidr" {
   description = "Public IP allowed to connect to Redshift"
   type        = string
-  default     = "154.161.44.219/32"
+  default     = "154.161.3.199/32"
 }
 
 
