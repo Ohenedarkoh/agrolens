@@ -1,0 +1,27 @@
+
+version: 2
+
+sources:
+  - name: srid
+    description: Current agricultural market prices collected by SRID.
+    schema: raw
+    tables:
+      - name: srid_market_prices
+
+  - name: wfp
+    description: Historical food price observations from WFP.
+    schema: raw
+    tables:
+      - name: wfp_historical_prices
+
+  - name: faostat
+    description: FAOSTAT agricultural production observations.
+    schema: raw
+    tables:
+      - name: fao_production
+
+  - name: open_meteo
+    description: Historical weather observations for Ghanaian regions.
+    schema: raw
+    tables:
+      - name: open_meteo_rainfall

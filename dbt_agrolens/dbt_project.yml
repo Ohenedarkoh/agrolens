@@ -29,8 +29,18 @@ clean-targets:         # directories to be removed by `dbt clean`
 # In this example config, we tell dbt to build all models in the example/
 # directory as views. These settings can be overridden in the individual model
 # files using the `{{ config(...) }}` macro.
+# Configuring models
 models:
   dbt_agrolens:
-    # Config indicated by + and applies to all files under models/example/
-    example:
+
+    # Staging models: light cleaning and standardisation
+    staging:
       +materialized: view
+
+    # Intermediate models: reusable business transformations
+    intermediate:
+      +materialized: view
+
+    # Final analytical models
+    marts:
+      +materialized: table
