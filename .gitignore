@@ -13,3 +13,5 @@ data/weather_raw/
 logs/
 data/processed
 .env
+.env.*
+!.env.example
