@@ -2,7 +2,6 @@ terraform/.terraform/
 *.tfstate
 dbt/target/
 dbt/logs
-.env
 .terraform/
 *.tfstate
 *.tfstate.*
@@ -13,3 +12,4 @@ __pycache__/
 data/weather_raw/
 logs/
 data/processed
+.env
