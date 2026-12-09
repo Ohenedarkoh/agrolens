@@ -1,36 +1,71 @@
+
+import csv
 import logging
+from datetime import datetime
 from pathlib import Path
 
 
-# Use the logger configured by the main ingestion script.
 logger = logging.getLogger(__name__)
 
-
-# Name of the original SRID file.
 SRID_FILE = "Commodity prices _04.11.25.csv"
 
 
 def get_srid_file():
-    """Find and check the original SRID CSV file."""
+    """Validate and prepare the SRID CSV for Redshift ingestion."""
 
-    # The source CSV is stored in the project's data folder.
-    file_path = Path("data") / SRID_FILE
+    source_file = Path("data") / SRID_FILE
+    output_file = Path("data/processed/srid_market_prices.csv")
 
-    logger.info("Checking SRID file: %s", file_path)
+    if not source_file.exists():
+        raise FileNotFoundError(f"SRID file was not found: {source_file}")
 
-    # Check that the file exists.
-    if not file_path.exists():
-        raise FileNotFoundError(f"SRID file was not found: {file_path}")
+    if not source_file.is_file() or source_file.stat().st_size == 0:
+        raise ValueError(f"SRID file is invalid: {source_file}")
 
-    # Make sure the path points to a file, not a folder.
-    if not file_path.is_file():
-        raise ValueError(f"SRID path is not a file: {file_path}")
+    output_file.parent.mkdir(parents=True, exist_ok=True)
 
-    # Do not attempt to ingest an empty file.
-    if file_path.stat().st_size == 0:
-        raise ValueError(f"SRID file is empty: {file_path}")
+    with source_file.open(
+        "r", encoding="utf-8-sig", newline=""
+    ) as source:
+        reader = csv.DictReader(source)
 
-    logger.info("SRID file passed the basic checks.")
+        if not reader.fieldnames or "date" not in reader.fieldnames:
+            raise ValueError("SRID CSV must contain a date column.")
 
-    # Return the file path so the S3 uploader can use it.
-    return file_path
+        with output_file.open(
+            "w", encoding="utf-8", newline=""
+        ) as destination:
+            writer = csv.DictWriter(
+                destination,
+                fieldnames=reader.fieldnames
+            )
+            writer.writeheader()
+
+            row_count = 0
+
+            for row_number, row in enumerate(reader, start=2):
+                date_value = row["date"].strip()
+
+                if date_value:
+                    try:
+                        parsed_date = datetime.strptime(
+                            date_value, "%d-%m-%Y"
+                        )
+                    except ValueError as error:
+                        raise ValueError(
+                            f"Invalid SRID date at CSV row {row_number}: "
+                            f"{date_value}"
+                        ) from error
+
+                    row["date"] = parsed_date.strftime("%Y-%m-%d")
+
+                writer.writerow(row)
+                row_count += 1
+
+    logger.info(
+        "Prepared SRID CSV: %s (%s rows)",
+        output_file,
+        row_count
+    )
+
+    return output_file

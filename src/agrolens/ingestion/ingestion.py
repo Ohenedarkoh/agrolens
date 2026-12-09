@@ -9,10 +9,7 @@ from dotenv import load_dotenv
 from src.agrolens.ingestion.srid import get_srid_file
 from src.agrolens.ingestion.wfp import get_wfp_file
 from src.agrolens.ingestion.faostat import get_faostat_file
-from src.agrolens.ingestion.open_meteo import (
-    fetch_weather,
-    save_raw_weather
-)
+
 
 # Import the shared S3 uploader.
 from src.agrolens.loading.s3 import upload_file_to_s3
@@ -49,6 +46,11 @@ def run_ingestion():
 
     logger.info("Starting AgroLens data ingestion.")
 
+    # Store the S3 keys and local weather files created during this run.
+    # Airflow will use these values in the downstream tasks.
+    s3_keys = {}
+    weather_json_files = []
+
     # 1. SRID MARKET PRICES
 
 
@@ -56,11 +58,13 @@ def run_ingestion():
 
     srid_file = get_srid_file()
 
-    upload_file_to_s3(
+    srid_s3_key = upload_file_to_s3(
         srid_file,
         "srid",
         "market_prices"
     )
+
+    s3_keys["srid"] = srid_s3_key
 
     logger.info("SRID ingestion completed.")
 
@@ -72,11 +76,13 @@ def run_ingestion():
 
     wfp_file = get_wfp_file()
 
-    upload_file_to_s3(
+    wfp_s3_key = upload_file_to_s3(
         wfp_file,
         "wfp",
         "historical_prices"
     )
+
+    s3_keys["wfp"] = wfp_s3_key
 
     logger.info("WFP ingestion completed.")
 
@@ -88,11 +94,13 @@ def run_ingestion():
 
     faostat_file = get_faostat_file()
 
-    upload_file_to_s3(
+    faostat_s3_key = upload_file_to_s3(
         faostat_file,
         "faostat",
         "production"
     )
+
+    s3_keys["faostat"] = faostat_s3_key
 
     logger.info("FAOSTAT ingestion completed.")
 
@@ -172,45 +180,47 @@ def run_ingestion():
 
 
     # Fetch, save and upload weather data for each location.
-    for index, location in enumerate(weather_locations):
-
+    # Reuse the existing local weather JSON files.
+    # This avoids unnecessary Open-Meteo API requests.
+    for location in weather_locations:
         region = location["region"]
-        latitude = location["latitude"]
-        longitude = location["longitude"]
 
-        logger.info("Processing weather data for %s.", region)
+        # Convert the region name to match the local folder name.
+        region_folder = region.lower().replace(" ", "_")
 
-        # Fetch the weather data from Open-Meteo.
-        weather_data = fetch_weather(
-            latitude,
-            longitude,
-            start_date,
-            end_date
+        weather_file = (
+            Path("data/weather_raw")
+            / region_folder
+            / f"{start_date}_{end_date}.json"
         )
 
-        # Save the original API response locally as JSON.
-        weather_file = save_raw_weather(
-            weather_data,
-            region,
-            start_date,
-            end_date
-        )
+        if not weather_file.exists():
+            raise FileNotFoundError(
+                f"Existing weather file not found: {weather_file}"
+            )
 
-        # Upload the JSON file to the rainfall S3 prefix.
-        upload_file_to_s3(
+        logger.info("Reusing existing weather data for %s.", region)
+
+        # Keep the local JSON path for the flattening task.
+        weather_json_files.append(str(weather_file))
+
+        # Upload the existing JSON file to S3.
+        weather_s3_key = upload_file_to_s3(
             weather_file,
             "open_meteo",
             "rainfall"
         )
 
+        # Store the exact S3 key for the Redshift loading task.
+        s3_keys.setdefault("open_meteo", []).append(weather_s3_key)
+
         logger.info("Weather ingestion completed for %s.", region)
-                # Pause between requests to reduce the risk of API rate limits.
-        if index < len(weather_locations) - 1:
-            logger.info("Waiting 60 seconds before the next weather request.")
-            time.sleep(60)
 
-    logger.info("All AgroLens ingestion tasks completed successfully.")
-
+        # Return the results for the downstream Airflow tasks.
+    return {
+        "s3_keys": s3_keys,
+        "weather_json_files": weather_json_files
+    }
 
 if __name__ == "__main__":
 

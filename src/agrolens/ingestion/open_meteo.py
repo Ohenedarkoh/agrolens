@@ -1,6 +1,7 @@
 import json
 import logging
 from pathlib import Path
+import time
 
 import requests
 
@@ -23,11 +24,10 @@ WEATHER_VARIABLES = [
 ]
 
 
+
 def fetch_weather(latitude, longitude, start_date, end_date):
     """Fetch historical weather data from Open-Meteo."""
 
-    # These parameters tell the API which location, dates and
-    # weather measurements we want.
     parameters = {
         "latitude": latitude,
         "longitude": longitude,
@@ -37,44 +37,54 @@ def fetch_weather(latitude, longitude, start_date, end_date):
         "timezone": "auto"
     }
 
-    try:
-        logger.info(
-            "Requesting weather data for coordinates: %s, %s",
-            latitude,
-            longitude
-        )
+    # Retry temporary API failures up to three times.
+    max_attempts = 3
 
-        # Send the request to Open-Meteo.
-        # The timeout prevents the script from waiting indefinitely.
-        response = requests.get(
-            API_URL,
-            params=parameters,
-            timeout=30
-        )
-
-        # Raise an error if the API request was unsuccessful.
-        response.raise_for_status()
-
-        # Convert the API's JSON response into a Python dictionary.
-        weather_data = response.json()
-
-        # Check that the API returned the daily weather information.
-        if "daily" not in weather_data:
-            raise ValueError(
-                "The API response does not contain daily weather data."
+    for attempt in range(1, max_attempts + 1):
+        try:
+            logger.info(
+                "Requesting weather data for coordinates: %s, %s "
+                "(attempt %s of %s)",
+                latitude,
+                longitude,
+                attempt,
+                max_attempts
             )
 
-        logger.info("Weather data fetched successfully.")
+            response = requests.get(
+                API_URL,
+                params=parameters,
+                timeout=120
+            )
 
-        return weather_data
+            response.raise_for_status()
 
-    except requests.RequestException:
-        logger.exception("Could not fetch weather data from Open-Meteo.")
-        raise
+            weather_data = response.json()
 
-    except ValueError:
-        logger.exception("Could not read the weather API response.")
-        raise
+            if "daily" not in weather_data:
+                raise ValueError(
+                    "The API response does not contain daily weather data."
+                )
+
+            logger.info("Weather data fetched successfully.")
+
+            return weather_data
+
+        except requests.RequestException:
+            logger.exception(
+                "Open-Meteo request failed on attempt %s.",
+                attempt
+            )
+
+            if attempt == max_attempts:
+                raise
+
+            logger.info("Retrying in 10 seconds...")
+            time.sleep(10)
+
+        except ValueError:
+            logger.exception("Could not read the weather API response.")
+            raise
 
 
 def save_raw_weather(weather_data, city, start_date, end_date):

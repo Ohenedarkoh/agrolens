@@ -4,7 +4,9 @@ from pathlib import Path
 from datetime import datetime
 
 import boto3
-
+import time
+from boto3.s3.transfer import TransferConfig
+from botocore.config import Config
 
 logger = logging.getLogger(__name__)
 
@@ -50,28 +52,65 @@ def upload_file_to_s3(local_file_path, source, dataset):
         f"{new_filename}"
     )
 
+    
     try:
-        # Create an S3 client.
-        # Boto3 uses the AWS credentials/profile configured on your machine.
-        s3_client = boto3.client("s3")
-
-        # Upload the original file to the specified S3 location.
-        s3_client.upload_file(
-            str(local_file_path),
-            bucket_name,
-            s3_key
+        # Configure retries and longer network timeouts.
+        boto_config = Config(
+            retries={
+                "mode": "standard",
+                "max_attempts": 5
+            },
+            connect_timeout=30,
+            read_timeout=120
         )
 
-        logger.info(
-            "Successfully uploaded %s to s3://%s/%s",
-            local_file_path,
-            bucket_name,
-            s3_key
+        # Use one upload worker to avoid concurrent file reads.
+        transfer_config = TransferConfig(
+            multipart_threshold=5 * 1024 * 1024,
+            multipart_chunksize=5 * 1024 * 1024,
+            max_concurrency=1,
+            use_threads=False
         )
 
-        # Return the S3 location for logging by the main script.
-        return s3_key
+        s3_client = boto3.client(
+            "s3",
+            config=boto_config
+        )
+
+        # Retry the upload if a temporary failure occurs.
+        for attempt in range(1, 4):
+            try:
+                s3_client.upload_file(
+                    str(local_file_path),
+                    bucket_name,
+                    s3_key,
+                    Config=transfer_config
+                )
+
+                logger.info(
+                    "Successfully uploaded %s to s3://%s/%s",
+                    local_file_path,
+                    bucket_name,
+                    s3_key
+                )
+
+                return s3_key
+
+            except Exception:
+                logger.exception(
+                    "S3 upload attempt %s of 3 failed.",
+                    attempt
+                )
+
+                if attempt == 3:
+                    raise
+
+                logger.info("Retrying S3 upload in 10 seconds...")
+                time.sleep(10)
 
     except Exception:
-        logger.exception("Failed to upload %s to S3.", local_file_path)
+        logger.exception(
+            "Failed to upload %s to S3.",
+            local_file_path
+        )
         raise
