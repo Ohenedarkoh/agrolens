@@ -20,7 +20,13 @@ SELECT
     s.price_date,
     s.region,
     s.district,
-    s.market,
+    CASE
+        WHEN UPPER(TRIM(s.market)) = 'NANA BOSOMAH'
+            THEN 'Nana Bosomah'
+        WHEN UPPER(TRIM(s.market)) = 'WA MARKET'
+            THEN 'Wa Market'
+        ELSE TRIM(s.market)
+    END AS market,
     s.commodity,
 
     -- Price observation details.
