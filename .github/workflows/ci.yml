@@ -1,0 +1,42 @@
+
+name: AgroLens CI
+
+# Run the workflow when code is pushed or a pull request is opened.
+on:
+  push:
+    branches:
+      - ci/cd_and_monitoring
+  pull_request:
+    branches:
+      - ci/cd_and_monitoring
+
+# Give the workflow read-only access to the repository.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Run Python Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      # Download the AgroLens repository.
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      # Set up Python.
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # Install project dependencies.
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # Run automated tests.
+      - name: Run pytest
+        run: |
+          python -m pytest tests -v
