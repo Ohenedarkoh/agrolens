@@ -1,7 +1,7 @@
 
 import sys
 import subprocess
-from datetime import datetime
+from datetime import datetime,timedelta
 from pathlib import Path
 
 from airflow.sdk import dag, task
@@ -15,12 +15,20 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 
 
+
 @dag(
     dag_id="agrolens_pipeline",
     description="AgroLens agricultural data pipeline",
     start_date=datetime(2026, 1, 1),
     schedule=None,
     catchup=False,
+    default_args={
+        "retries": 2,
+        "retry_delay": timedelta(minutes=5),
+        "email": ["ohenedarkohfrank@gmail.com"],
+        "email_on_failure": True,
+        "email_on_retry": False,
+    },    
     tags=["agrolens", "data-engineering"],
 )
 def agrolens_pipeline():
