@@ -9,7 +9,7 @@ dbt/logs
 *.tfvars
 __pycache__/
 *.py[cod]
-data/weather_raw/
+data/
 logs/
 data/processed
 .env
